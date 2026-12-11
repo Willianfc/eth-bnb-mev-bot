@@ -1,0 +1,110 @@
+/**
+ * Configuration file for MEV Arbitrage Bot
+ * Supports multiple chains: Ethereum and BNB Chain
+ */
+
+require('dotenv').config();
+const { getChainConfig } = require('./chains');
+
+// Get chain from environment variable (default: ethereum)
+const chainName = (process.env.CHAIN || 'ethereum').toLowerCase();
+const isTestnet = process.env.NETWORK === 'testnet' || process.env.TESTNET === 'true';
+
+// Get chain configuration
+let chainConfig;
+try {
+    chainConfig = getChainConfig(chainName);
+} catch (error) {
+    console.error(`Error: ${error.message}`);
+    console.error(`Supported chains: ethereum, bnb`);
+    process.exit(1);
+}
+
+// Determine which chain ID and RPC URLs to use
+const chainId = isTestnet ? chainConfig.testnetChainId : chainConfig.chainId;
+const rpcUrl = isTestnet ? (chainConfig.testnetRpcUrl || chainConfig.rpcUrl) : chainConfig.rpcUrl;
+const wssUrl = isTestnet ? (chainConfig.testnetWssUrl || chainConfig.wssUrl) : chainConfig.wssUrl;
+
+// Build DEX configuration object (flattened for backward compatibility)
+const dexes = {};
+Object.keys(chainConfig.dexes).forEach(key => {
+    const dex = chainConfig.dexes[key];
+    if (dex.router) dexes[`${key}Router`] = dex.router;
+    if (dex.factory) dexes[`${key}Factory`] = dex.factory;
+    if (dex.quoter) dexes[`${key}Quoter`] = dex.quoter;
+});
+
+module.exports = {
+    // Chain information
+    chain: {
+        name: chainConfig.name,
+        key: chainConfig.key || chainName,
+        chainId: parseInt(process.env.CHAIN_ID) || chainId,
+        isTestnet: isTestnet,
+        nativeCurrency: chainConfig.nativeCurrency,
+        blockExplorer: chainConfig.blockExplorer
+    },
+    
+    // Network configuration
+    network: {
+        rpcUrl: process.env.RPC_URL || rpcUrl,
+        wssUrl: process.env.WSS_URL || wssUrl,
+        chainId: parseInt(process.env.CHAIN_ID) || chainId
+    },
+    
+    // Wallet configuration
+    wallet: {
+        privateKey: process.env.PRIVATE_KEY,
+        address: process.env.WALLET_ADDRESS
+    },
+    
+    // Contract addresses
+    contracts: {
+        arbitrageContract: process.env.ARBITRAGE_CONTRACT_ADDRESS,
+        flashloanProvider: process.env.FLASHLOAN_PROVIDER || chainConfig.flashloanProvider.address,
+        flashloanProviderName: chainConfig.flashloanProvider.name,
+        flashloanFee: chainConfig.flashloanProvider.fee
+    },
+    
+    // DEX configuration (flattened for backward compatibility)
+    dexes: dexes,
+    
+    // Full DEX configuration (with metadata)
+    dexesFull: chainConfig.dexes,
+    
+    // Token configuration
+    tokens: {
+        wrappedNative: chainConfig.tokens.wrappedNative,
+        weth: chainConfig.tokens.wrappedNative, // Alias for backward compatibility
+        wbnb: chainConfig.tokens.wrappedNative, // Alias for BNB Chain
+        usdc: chainConfig.tokens.usdc,
+        usdt: chainConfig.tokens.usdt,
+        dai: chainConfig.tokens.dai,
+        ...chainConfig.tokens, // Include all chain-specific tokens
+        watchlist: chainConfig.tokens.watchlist
+    },
+    
+    // Bot configuration
+    bot: {
+        minProfitThreshold: parseFloat(process.env.MIN_PROFIT_THRESHOLD) || 0.01,
+        maxGasPrice: parseInt(process.env.MAX_GAS_PRICE) || (chainName === 'bnb' ? 5 : 100), // Lower gas for BNB Chain
+        slippageTolerance: parseFloat(process.env.SLIPPAGE_TOLERANCE) || 0.5,
+        checkInterval: parseInt(process.env.CHECK_INTERVAL) || 1000,
+        maxTradeSize: parseFloat(process.env.MAX_TRADE_SIZE) || (chainName === 'bnb' ? 10 : 10), // Same for both
+        enableMempoolMonitoring: process.env.ENABLE_MEMPOOL_MONITORING === 'true'
+    },
+    
+    // Telegram configuration
+    telegram: {
+        enabled: !!process.env.TELEGRAM_BOT_TOKEN,
+        botToken: process.env.TELEGRAM_BOT_TOKEN,
+        chatId: process.env.TELEGRAM_CHAT_ID
+    },
+    
+    // Logging configuration
+    logging: {
+        enabled: process.env.ENABLE_LOGGING !== 'false',
+        level: process.env.LOG_LEVEL || 'info'
+    }
+};
+
